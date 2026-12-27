@@ -1,7 +1,21 @@
 # Trading Bot — Session Context
 
 > Read this file at the start of any new Claude session to get full context.
-> Last updated: 2026-04-29
+> Last updated: 2026-12-27
+
+---
+
+## Status: RETIRED (2026-12-27)
+
+The strategy failed its pre-registered backtest (`backtest/RESULTS.md`). Do not turn on live trading.
+
+- **Live orders are refused in code.** `guards.mjs` blocks any order without a stop attached, and nothing builds one.
+- **There is no exit logic.** Exits in `rules.json` describe intent; they were never implemented.
+- **`bot.js` exits immediately if there is no `.env` file**, even when variables are set in the environment.
+  `.env` is gitignored, so a Railway deploy without it does nothing. Left as is while the bot is retired.
+- Decisions live in `strategy.mjs`, shared by the bot and the backtest. Run `npm test` after any change.
+
+Sections below describe the original April 2026 setup unless noted.
 
 ---
 
@@ -31,17 +45,16 @@ An automated crypto trading bot built during a single onboarding session. It run
 | Portfolio size | $1,000 |
 | Max trade size | $50 per trade |
 | Max trades/day | 20 |
-| Paper trading | **OFF** — bot is LIVE |
+| Paper trading | Set in Railway; actual value not verified |
 
-> ⚠️ Bot is in LIVE mode. Real orders will be placed when all conditions are met.
-> To switch back to paper: `railway variables set PAPER_TRADING=true --service trading-bot`
+> Use paper: `railway variables set PAPER_TRADING=true --service trading-bot`
 
 ---
 
 ## Watchlist (8 symbols)
 
 ```
-BTCUSDT, ETHUSDT, RNDRUSDT, SOLUSDT, SUIUSDT, ADAUSDT, AVAXUSDT, DOGEUSDT
+BTCUSDT, ETHUSDT, LINKUSDT, SOLUSDT, SUIUSDT, ADAUSDT, AVAXUSDT, DOGEUSDT
 ```
 
 Added in this order:
@@ -56,7 +69,7 @@ Added in this order:
 
 **Name:** VWAP + RSI(3) + EMA(8) Scalping Strategy — Enhanced
 **Timeframe:** 4H candles
-**Data source:** Binance public API (free, no auth)
+**Data source:** OKX public API, Binance as fallback. Closed candles only.
 
 ### Seven-Layer Filter Stack (in order)
 
@@ -64,19 +77,19 @@ Added in this order:
 |---|---|---|
 | 1 | Trade limits | Max 20 trades/day, max $50/trade |
 | 2 | Time filter | Block 01:00–05:59 UTC — **exception: RSI(3) >80 or <20 overrides** |
-| 3 | Volume confirmation | Current candle must be ≥60% of 20-candle average |
+| 3 | Volume confirmation | Last closed candle must be ≥45% of 20-candle average |
 | 4 | Multi-timeframe (1H) | 1H bias must be bullish or bearish (not neutral) |
 | 5 | Correlation filter | No BTC+ETH same run / No SOL+SUI+AVAX same run |
 | 6 | Safety check | VWAP + EMA(8) + RSI(3) conditions (see below) |
-| 7 | Claude regime filter | claude-haiku checks macro environment before every trade |
+| 7 | Claude regime filter | claude-haiku can veto a trade; an error counts as a veto |
 
 ### Entry Conditions
 
 **Long:** Price above VWAP + Price above EMA(8) + RSI(3) < 30
-**Short:** Price below VWAP + Price below EMA(8) + RSI(3) > 70
+**Short:** Price below VWAP + Price below EMA(8) + RSI(3) > 70 — signal only, spot cannot short
 
 ### Position Sizing
-ATR(14)-based: `min(portfolio * 0.01 / (ATR * 1.5 / price) * price, $50)`
+ATR(14)-based: `min(equity * 0.01 / (ATR * 1.5 / price), $50)`. Paper uses a pretend $1,000; live would use actual USDC.
 
 ---
 
@@ -99,7 +112,10 @@ Changed from hourly to 30-min on 2026-04-29 to catch RSI spikes faster
 
 | File | Purpose |
 |---|---|
-| `bot.js` | Main bot — all logic, filters, execution |
+| `bot.js` | Main bot — data, alerts, logging, execution |
+| `strategy.mjs` | Entry decisions and sizing, shared with the backtest |
+| `guards.mjs` | Order guards; every one fails closed |
+| `backtest/` | Protocol, engine and results |
 | `rules.json` | Strategy document — watchlist, filters, entry rules |
 | `.env` | All credentials and config (never commit) |
 | `railway.json` | Railway deployment config + cron schedule |
@@ -153,8 +169,8 @@ railway up --service trading-bot
 # Switch to paper trading
 railway variables set PAPER_TRADING=true --service trading-bot
 
-# Switch to live trading
-railway variables set PAPER_TRADING=false --service trading-bot
+# Run the tests
+npm test
 ```
 
 ---
