@@ -1,0 +1,5 @@
+variant,trades,build_sharpe,luck_bar,beats_luck,sealed_sharpe,sealed_pass
+V1,1737,0.149,0.371,false,sealed,n/a
+V2,1869,-0.190,0.371,false,sealed,n/a
+V3,1702,0.692,0.371,true,0.02,false
+V4,2052,-1.217,0.371,false,sealed,n/a
